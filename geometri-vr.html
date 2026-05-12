@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoVR — Bangun Ruang Interaktif</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070B14;
+    --surface: #0D1525;
+    --surface2: #131D30;
+    --border: rgba(100,160,255,0.12);
+    --accent: #3B82F6;
+    --accent2: #60A5FA;
+    --accent-dim: rgba(59,130,246,0.15);
+    --text: #E8F0FF;
+    --text2: #8BA3C7;
+    --text3: #4A6080;
+    --success: #22C55E;
+    --danger: #EF4444;
+    --warn: #F59E0B;
+    --green-dim: rgba(34,197,94,0.12);
+    --red-dim: rgba(239,68,68,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: 'Space Grotesk', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--accent); display: flex; align-items: center; justify-content: center;
+  }
+  .logo-icon svg { width: 18px; height: 18px; fill: white; }
+  .logo-text { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--text2); margin-top: -2px; }
+  .header-badge {
+    font-size: 11px; font-family: 'JetBrains Mono', monospace;
+    background: var(--accent-dim); color: var(--accent2);
+    border: 1px solid rgba(59,130,246,0.25); padding: 4px 10px; border-radius: 20px;
+  }
+
+  /* SHAPE SELECTOR */
+  #shapebar {
+    display: flex; gap: 6px; padding: 12px 16px; overflow-x: auto;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+  #shapebar::-webkit-scrollbar { display: none; }
+  .sbtn {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: transparent; color: var(--text2); cursor: pointer;
+    font-family: 'Space Grotesk', sans-serif; font-size: 11px; font-weight: 500;
+    white-space: nowrap; transition: all 0.18s; flex-shrink: 0;
+  }
+  .sbtn:hover { border-color: var(--accent); color: var(--text); background: var(--accent-dim); }
+  .sbtn.active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent2); }
+  .sbtn-icon { font-size: 18px; }
+
+  /* MAIN LAYOUT */
+  #main {
+    display: flex; height: calc(100vh - 118px); min-height: 400px;
+  }
+
+  /* 3D CANVAS */
+  #canvasWrap {
+    flex: 1; position: relative; background: #040810; overflow: hidden;
+  }
+  #threeCanvas { display: block; width: 100%; height: 100%; }
+  #hint3d {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; color: var(--text3); pointer-events: none;
+    background: rgba(4,8,16,0.7); padding: 4px 12px; border-radius: 20px;
+    white-space: nowrap; font-family: 'JetBrains Mono', monospace;
+  }
+  #shapelabel {
+    position: absolute; top: 14px; left: 16px;
+    font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600;
+    color: var(--accent2); letter-spacing: 0.5px;
+    background: rgba(4,8,16,0.7); padding: 5px 12px; border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  /* SIDE PANEL */
+  #panel {
+    width: 280px; background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    flex-shrink: 0;
+  }
+  #tabs {
+    display: flex; border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    flex: 1; padding: 12px 8px; font-size: 12px; font-weight: 600;
+    text-align: center; cursor: pointer; color: var(--text2);
+    background: transparent; border: none; font-family: 'Space Grotesk', sans-serif;
+    letter-spacing: 0.3px; transition: all 0.15s; border-bottom: 2px solid transparent;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent2); border-bottom-color: var(--accent); }
+
+  /* INFO TAB */
+  #tabInfo { padding: 14px; overflow-y: auto; flex: 1; }
+  .sec-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--text3); margin: 14px 0 6px; font-family: 'JetBrains Mono', monospace;
+  }
+  .sec-label:first-child { margin-top: 0; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .b-blue { background: rgba(59,130,246,0.15); color: #93C5FD; border: 1px solid rgba(59,130,246,0.25); }
+  .b-teal { background: rgba(20,184,166,0.15); color: #5EEAD4; border: 1px solid rgba(20,184,166,0.25); }
+  .b-violet { background: rgba(139,92,246,0.15); color: #C4B5FD; border: 1px solid rgba(139,92,246,0.25); }
+
+  /* SLIDERS */
+  .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .slider-row label { font-size: 12px; color: var(--text2); width: 16px; font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+  .slider-row input[type=range] {
+    flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
+    background: var(--surface2); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+  }
+  .slider-row span { font-size: 12px; color: var(--accent2); font-family: 'JetBrains Mono', monospace; width: 20px; text-align: right; }
+
+  /* FORMULA CARD */
+  .formula-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin-top: 4px;
+  }
+  .formula-main { font-size: 13px; font-weight: 600; color: var(--accent2); font-family: 'JetBrains Mono', monospace; }
+  .formula-result { font-size: 18px; font-weight: 600; color: var(--text); margin-top: 3px; }
+  .formula-calc { font-size: 11px; color: var(--text2); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+
+  /* KUIS TAB */
+  #tabKuis { padding: 14px; overflow-y: auto; flex: 1; display: none; flex-direction: column; gap: 10px; }
+  #scorebar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--surface2); border-radius: 8px; padding: 8px 12px;
+    border: 1px solid var(--border);
+  }
+  #scorebar .s-label { font-size: 11px; color: var(--text2); }
+  #scorebar .s-val { font-size: 16px; font-weight: 600; color: var(--accent2); font-family: 'JetBrains Mono', monospace; }
+  #qNum { font-size: 11px; color: var(--text3); font-family: 'JetBrains Mono', monospace; }
+  #qText { font-size: 13px; color: var(--text); line-height: 1.6; background: var(--surface2); border-radius: 8px; padding: 12px; border: 1px solid var(--border); }
+  #qOpts { display: flex; flex-direction: column; gap: 6px; }
+  .opt {
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); font-family: 'Space Grotesk', sans-serif;
+    font-size: 12px; text-align: left; cursor: pointer; transition: all 0.15s;
+  }
+  .opt:hover { border-color: var(--accent); background: var(--accent-dim); }
+  .opt.correct { background: var(--green-dim); border-color: var(--success); color: var(--success); }
+  .opt.wrong { background: var(--red-dim); border-color: var(--danger); color: var(--danger); }
+  #qFeedback { font-size: 12px; font-weight: 600; min-height: 16px; font-family: 'JetBrains Mono', monospace; }
+  #qNext {
+    padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--accent-dim); color: var(--accent2);
+    font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: none; transition: all 0.15s; letter-spacing: 0.3px;
+  }
+  #qNext:hover { background: rgba(59,130,246,0.25); border-color: var(--accent); }
+  #qDone { display: none; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+  .done-score { font-size: 36px; font-weight: 600; color: var(--accent2); font-family: 'JetBrains Mono', monospace; }
+  .done-label { font-size: 13px; color: var(--text2); }
+  #qRestart {
+    padding: 9px 20px; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent-dim); color: var(--accent2);
+    font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 600;
+    cursor: pointer; margin-top: 4px;
+  }
+  #qRestart:hover { background: rgba(59,130,246,0.3); }
+
+  /* PROGRESS BAR */
+  #progressBar { height: 3px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  #progressFill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
+
+  /* RESPONSIVE */
+  @media (max-width: 600px) {
+    #main { flex-direction: column; height: auto; }
+    #canvasWrap { height: 300px; }
+    #panel { width: 100%; border-left: none; border-top: 1px solid var(--border); max-height: 420px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+    </div>
+    <div>
+      <div class="logo-text">GeoVR</div>
+      <div class="logo-sub">Bangun Ruang — Geometri Euclid SMA</div>
+    </div>
+  </div>
+  <div class="header-badge">Matematika SMA</div>
+</header>
+
+<div id="shapebar">
+  <button class="sbtn active" data-shape="kubus"><span class="sbtn-icon">⬛</span>Kubus</button>
+  <button class="sbtn" data-shape="balok"><span class="sbtn-icon">📦</span>Balok</button>
+  <button class="sbtn" data-shape="limas"><span class="sbtn-icon">🔺</span>Limas</button>
+  <button class="sbtn" data-shape="prisma"><span class="sbtn-icon">🔷</span>Prisma</button>
+  <button class="sbtn" data-shape="tabung"><span class="sbtn-icon">🥫</span>Tabung</button>
+  <button class="sbtn" data-shape="kerucut"><span class="sbtn-icon">🔔</span>Kerucut</button>
+  <button class="sbtn" data-shape="bola"><span class="sbtn-icon">🔵</span>Bola</button>
+</div>
+
+<div id="main">
+  <div id="canvasWrap">
+    <canvas id="threeCanvas"></canvas>
+    <div id="shapelabel">KUBUS</div>
+    <div id="hint3d">Geser = putar &nbsp;|&nbsp; Scroll = zoom</div>
+  </div>
+
+  <div id="panel">
+    <div id="tabs">
+      <button class="tab active" data-tab="info">📐 Eksplorasi</button>
+      <button class="tab" data-tab="kuis">✏️ Kuis</button>
+    </div>
+
+    <div id="tabInfo">
+      <div class="sec-label">Unsur Bangun</div>
+      <div class="badges">
+        <span class="badge b-blue" id="iTitik">8 titik sudut</span>
+        <span class="badge b-teal" id="iRusuk">12 rusuk</span>
+        <span class="badge b-violet" id="iSisi">6 sisi</span>
+      </div>
+
+      <div class="sec-label">Ukuran</div>
+      <div id="sliders"></div>
+
+      <div class="sec-label">Volume</div>
+      <div class="formula-card">
+        <div class="formula-main" id="fVolLabel">V = a³</div>
+        <div class="formula-result" id="iVol">27</div>
+        <div class="formula-calc" id="fVolCalc">= 3³ = 27 cm³</div>
+      </div>
+
+      <div class="sec-label">Luas Permukaan</div>
+      <div class="formula-card">
+        <div class="formula-main" id="fLPLabel">LP = 6a²</div>
+        <div class="formula-result" id="iLP">54</div>
+        <div class="formula-calc" id="fLPCalc">= 6×3² = 54 cm²</div>
+      </div>
+    </div>
+
+    <div id="tabKuis">
+      <div id="scorebar">
+        <div>
+          <div class="s-label">Skor</div>
+          <div class="s-val"><span id="sVal">0</span> / <span id="sTotal">0</span></div>
+        </div>
+        <div id="qNum">Soal 1/12</div>
+      </div>
+      <div id="progressBar"><div id="progressFill" style="width:0%"></div></div>
+      <div id="qText">Memuat soal...</div>
+      <div id="qOpts"></div>
+      <div id="qFeedback"></div>
+      <button id="qNext">Soal berikutnya →</button>
+      <div id="qDone">
+        <div class="done-score" id="doneScore">0/12</div>
+        <div class="done-label" id="doneMsg">Selesai!</div>
+        <button id="qRestart">Ulangi Kuis</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SHAPES = {
+  kubus: {
+    nama:'KUBUS', titik:8, rusuk:12, sisi:6,
+    sliders:[{id:'a',label:'a',min:1,max:6,val:3}],
+    fVol:'V = a³', fLP:'LP = 6a²',
+    vol(p){return+(p.a**3).toFixed(2)},
+    lp(p){return+(6*p.a**2).toFixed(2)},
+    volCalc(p){return`= ${p.a}³ = ${+(p.a**3).toFixed(2)} cm³`},
+    lpCalc(p){return`= 6×${p.a}² = ${+(6*p.a**2).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.BoxGeometry(p.a*sc,p.a*sc,p.a*sc)}
+  },
+  balok: {
+    nama:'BALOK', titik:8, rusuk:12, sisi:6,
+    sliders:[{id:'p',label:'p',min:1,max:7,val:4},{id:'l',label:'l',min:1,max:6,val:3},{id:'t',label:'t',min:1,max:6,val:2}],
+    fVol:'V = p × l × t', fLP:'LP = 2(pl + pt + lt)',
+    vol(p){return+(p.p*p.l*p.t).toFixed(2)},
+    lp(p){return+(2*(p.p*p.l+p.p*p.t+p.l*p.t)).toFixed(2)},
+    volCalc(p){return`= ${p.p}×${p.l}×${p.t} = ${+(p.p*p.l*p.t).toFixed(2)} cm³`},
+    lpCalc(p){return`= 2(${p.p*p.l}+${p.p*p.t}+${p.l*p.t}) = ${+(2*(p.p*p.l+p.p*p.t+p.l*p.t)).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.BoxGeometry(p.p*sc,p.t*sc,p.l*sc)}
+  },
+  limas: {
+    nama:'LIMAS SEGIEMPAT', titik:5, rusuk:8, sisi:5,
+    sliders:[{id:'a',label:'a',min:1,max:6,val:3},{id:'t',label:'t',min:1,max:7,val:4}],
+    fVol:'V = ⅓ × a² × t', fLP:'LP = a² + 2a×s',
+    vol(p){return+(p.a**2*p.t/3).toFixed(2)},
+    lp(p){const s=Math.sqrt((p.a/2)**2+p.t**2);return+(p.a**2+2*p.a*s).toFixed(2)},
+    volCalc(p){return`= ⅓×${p.a}²×${p.t} = ${+(p.a**2*p.t/3).toFixed(2)} cm³`},
+    lpCalc(p){const s=Math.sqrt((p.a/2)**2+p.t**2);return`= ${p.a}²+2×${p.a}×${+s.toFixed(2)} = ${+(p.a**2+2*p.a*s).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.ConeGeometry(p.a*sc*0.72,p.t*sc,4)}
+  },
+  prisma: {
+    nama:'PRISMA SEGITIGA', titik:6, rusuk:9, sisi:5,
+    sliders:[{id:'a',label:'a',min:1,max:6,val:3},{id:'t',label:'t',min:1,max:7,val:4}],
+    fVol:'V = ½ × a² × t', fLP:'LP = 2×luas alas + K×t',
+    vol(p){return+(0.5*p.a**2*p.t).toFixed(2)},
+    lp(p){return+(p.a**2+3*p.a*p.t).toFixed(2)},
+    volCalc(p){return`= ½×${p.a}²×${p.t} = ${+(0.5*p.a**2*p.t).toFixed(2)} cm³`},
+    lpCalc(p){return`= ${p.a**2}+3×${p.a}×${p.t} = ${+(p.a**2+3*p.a*p.t).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.CylinderGeometry(p.a*sc*0.6,p.a*sc*0.6,p.t*sc,3)}
+  },
+  tabung: {
+    nama:'TABUNG', titik:0, rusuk:2, sisi:3,
+    sliders:[{id:'r',label:'r',min:1,max:5,val:2},{id:'t',label:'t',min:1,max:7,val:5}],
+    fVol:'V = π × r² × t', fLP:'LP = 2πr(r + t)',
+    vol(p){return+(Math.PI*p.r**2*p.t).toFixed(2)},
+    lp(p){return+(2*Math.PI*p.r*(p.r+p.t)).toFixed(2)},
+    volCalc(p){return`= π×${p.r}²×${p.t} = ${+(Math.PI*p.r**2*p.t).toFixed(2)} cm³`},
+    lpCalc(p){return`= 2π×${p.r}×(${p.r}+${p.t}) = ${+(2*Math.PI*p.r*(p.r+p.t)).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.CylinderGeometry(p.r*sc,p.r*sc,p.t*sc,32)}
+  },
+  kerucut: {
+    nama:'KERUCUT', titik:1, rusuk:1, sisi:2,
+    sliders:[{id:'r',label:'r',min:1,max:5,val:2},{id:'t',label:'t',min:1,max:7,val:5}],
+    fVol:'V = ⅓ × π × r² × t', fLP:'LP = πr(r + s)',
+    vol(p){return+(Math.PI*p.r**2*p.t/3).toFixed(2)},
+    lp(p){const s=Math.sqrt(p.r**2+p.t**2);return+(Math.PI*p.r*(p.r+s)).toFixed(2)},
+    volCalc(p){return`= ⅓×π×${p.r}²×${p.t} = ${+(Math.PI*p.r**2*p.t/3).toFixed(2)} cm³`},
+    lpCalc(p){const s=Math.sqrt(p.r**2+p.t**2);return`= π×${p.r}×(${p.r}+${+s.toFixed(2)}) = ${+(Math.PI*p.r*(p.r+s)).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.ConeGeometry(p.r*sc,p.t*sc,32)}
+  },
+  bola: {
+    nama:'BOLA', titik:0, rusuk:0, sisi:1,
+    sliders:[{id:'r',label:'r',min:1,max:5,val:3}],
+    fVol:'V = (4/3) × π × r³', fLP:'LP = 4 × π × r²',
+    vol(p){return+(4/3*Math.PI*p.r**3).toFixed(2)},
+    lp(p){return+(4*Math.PI*p.r**2).toFixed(2)},
+    volCalc(p){return`= (4/3)×π×${p.r}³ = ${+(4/3*Math.PI*p.r**3).toFixed(2)} cm³`},
+    lpCalc(p){return`= 4×π×${p.r}² = ${+(4*Math.PI*p.r**2).toFixed(2)} cm²`},
+    build(p,sc){return new THREE.SphereGeometry(p.r*sc,32,32)}
+  }
+};
+
+const QUIZ = [
+  {q:'Berapa jumlah rusuk pada kubus?',opts:['6','8','10','12'],ans:3,rel:'kubus'},
+  {q:'Rumus volume balok adalah...',opts:['p+l+t','2(pl+pt+lt)','p×l×t','½×p×l×t'],ans:2,rel:'balok'},
+  {q:'Limas segiempat memiliki berapa titik sudut?',opts:['4','5','6','8'],ans:1,rel:'limas'},
+  {q:'Rumus volume tabung adalah...',opts:['πrt','πr²t','2πrt','πd²t'],ans:1,rel:'tabung'},
+  {q:'Prisma segitiga memiliki berapa sisi bidang?',opts:['3','4','5','6'],ans:2,rel:'prisma'},
+  {q:'Rumus luas permukaan bola adalah...',opts:['πr²','2πr²','4πr²','(4/3)πr³'],ans:2,rel:'bola'},
+  {q:'Rumus volume kerucut adalah...',opts:['πr²t','⅓πr²t','½πr²t','πrt'],ans:1,rel:'kerucut'},
+  {q:'Kubus memiliki berapa sisi (bidang)?',opts:['4','5','6','8'],ans:2,rel:'kubus'},
+  {q:'Diagonal ruang kubus dengan sisi a adalah...',opts:['a√2','a√3','a√6','2a'],ans:1,rel:'kubus'},
+  {q:'Bola memiliki berapa rusuk?',opts:['0','1','2','Tak hingga'],ans:0,rel:'bola'},
+  {q:'Volume limas segiempat dengan a=3 dan t=4 adalah...',opts:['12 cm³','16 cm³','36 cm³','48 cm³'],ans:0,rel:'limas'},
+  {q:'Tabung memiliki berapa sisi bidang?',opts:['1','2','3','4'],ans:2,rel:'tabung'},
+  {q:'Luas permukaan kubus dengan sisi 4 cm adalah...',opts:['24 cm²','48 cm²','64 cm²','96 cm²'],ans:3,rel:'kubus'},
+  {q:'Prisma segitiga memiliki berapa rusuk?',opts:['6','7','8','9'],ans:3,rel:'prisma'},
+  {q:'Volume bola dengan r=3 cm adalah...',opts:['36π cm³','27π cm³','(4/3)×27π cm³','4π cm³'],ans:2,rel:'bola'},
+];
+
+// THREE.JS STATE
+let scene, camera, renderer, mesh, edgeLines;
+let rotX = 0.3, rotY = 0.5;
+let isDragging = false, prevMouse = {x:0,y:0};
+let curShape = 'kubus';
+let params = {a:3,p:4,l:3,t:2,r:2};
+
+function initThree() {
+  const wrap = document.getElementById('canvasWrap');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x040810);
+  const w = wrap.clientWidth || 500, h = wrap.clientHeight || 400;
+  camera = new THREE.PerspectiveCamera(45, w/h, 0.1, 100);
+  camera.position.set(0, 1.5, 9);
+  renderer = new THREE.WebGLRenderer({canvas: document.getElementById('threeCanvas'), antialias: true});
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  // Lighting
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const d1 = new THREE.DirectionalLight(0x6BA3F5, 1.0); d1.position.set(5,8,5); scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0x3B2FD0, 0.4); d2.position.set(-5,-3,-5); scene.add(d2);
+
+  // Grid helper
+  const grid = new THREE.GridHelper(20, 20, 0x1A2740, 0x0D1A2E);
+  grid.position.y = -3;
+  scene.add(grid);
+
+  // Events
+  const cv = document.getElementById('threeCanvas');
+  cv.addEventListener('mousedown', e => { isDragging=true; prevMouse={x:e.clientX,y:e.clientY}; });
+  window.addEventListener('mouseup', () => isDragging=false);
+  window.addEventListener('mousemove', e => {
+    if(!isDragging) return;
+    rotY += (e.clientX - prevMouse.x) * 0.012;
+    rotX += (e.clientY - prevMouse.y) * 0.012;
+    rotX = Math.max(-1.2, Math.min(1.2, rotX));
+    prevMouse = {x:e.clientX, y:e.clientY};
+  });
+  cv.addEventListener('wheel', e => {
+    camera.position.z = Math.max(3, Math.min(16, camera.position.z + e.deltaY * 0.015));
+  }, {passive:true});
+  cv.addEventListener('touchstart', e => { isDragging=true; prevMouse={x:e.touches[0].clientX,y:e.touches[0].clientY}; }, {passive:true});
+  cv.addEventListener('touchend', () => isDragging=false, {passive:true});
+  cv.addEventListener('touchmove', e => {
+    if(!isDragging) return;
+    rotY += (e.touches[0].clientX - prevMouse.x) * 0.012;
+    rotX += (e.touches[0].clientY - prevMouse.y) * 0.012;
+    prevMouse = {x:e.touches[0].clientX, y:e.touches[0].clientY};
+  }, {passive:true});
+
+  window.addEventListener('resize', () => {
+    const w2 = wrap.clientWidth, h2 = wrap.clientHeight;
+    camera.aspect = w2/h2; camera.updateProjectionMatrix();
+    renderer.setSize(w2, h2);
+  });
+
+  buildMesh();
+  animate();
+}
+
+function buildMesh() {
+  if(mesh){ scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+  if(edgeLines){ scene.remove(edgeLines); edgeLines.geometry.dispose(); }
+
+  const sh = SHAPES[curShape];
+  const sc = 0.85;
+  const geo = sh.build(params, sc);
+
+  const mat = new THREE.MeshPhongMaterial({
+    color: 0x1D4ED8, emissive: 0x0A1A4A,
+    transparent: true, opacity: 0.65,
+    side: THREE.DoubleSide, shininess: 80
+  });
+  mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+
+  const eGeo = new THREE.EdgesGeometry(geo);
+  const eMat = new THREE.LineBasicMaterial({color: 0x60A5FA, linewidth: 1});
+  edgeLines = new THREE.LineSegments(eGeo, eMat);
+  scene.add(edgeLines);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if(mesh) {
+    mesh.rotation.x = rotX;
+    mesh.rotation.y = rotY;
+    edgeLines.rotation.x = rotX;
+    edgeLines.rotation.y = rotY;
+    if(!isDragging) rotY += 0.004;
+  }
+  renderer.render(scene, camera);
+}
+
+// INFO PANEL
+function updateInfo() {
+  const sh = SHAPES[curShape];
+  const p = params;
+  document.getElementById('shapelabel').textContent = sh.nama;
+  document.getElementById('iTitik').textContent = sh.titik + ' titik sudut';
+  document.getElementById('iRusuk').textContent = sh.rusuk + ' rusuk';
+  document.getElementById('iSisi').textContent = sh.sisi + ' sisi';
+  document.getElementById('fVolLabel').textContent = sh.fVol;
+  document.getElementById('iVol').textContent = sh.vol(p) + ' cm³';
+  document.getElementById('fVolCalc').textContent = sh.volCalc(p);
+  document.getElementById('fLPLabel').textContent = sh.fLP;
+  document.getElementById('iLP').textContent = sh.lp(p) + ' cm²';
+  document.getElementById('fLPCalc').textContent = sh.lpCalc(p);
+}
+
+function buildSliders() {
+  const sh = SHAPES[curShape];
+  const wrap = document.getElementById('sliders');
+  wrap.innerHTML = '';
+  sh.sliders.forEach(sl => {
+    params[sl.id] = sl.val;
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    row.innerHTML = `<label>${sl.label}</label>
+      <input type="range" min="${sl.min}" max="${sl.max}" step="1" value="${sl.val}" data-id="${sl.id}">
+      <span id="sv_${sl.id}">${sl.val}</span>`;
+    wrap.appendChild(row);
+    row.querySelector('input').addEventListener('input', function() {
+      params[this.dataset.id] = +this.value;
+      document.getElementById('sv_' + this.dataset.id).textContent = this.value;
+      updateInfo();
+      buildMesh();
+    });
+  });
+}
+
+function selectShape(s) {
+  curShape = s;
+  document.querySelectorAll('.sbtn').forEach(b => b.classList.toggle('active', b.dataset.shape === s));
+  buildSliders();
+  updateInfo();
+  buildMesh();
+}
+
+document.querySelectorAll('.sbtn').forEach(b => b.addEventListener('click', () => selectShape(b.dataset.shape)));
+
+// TABS
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  const tab = t.dataset.tab;
+  document.getElementById('tabInfo').style.display = tab === 'info' ? '' : 'none';
+  const kEl = document.getElementById('tabKuis');
+  kEl.style.display = tab === 'kuis' ? 'flex' : 'none';
+  if(tab === 'kuis' && !quizStarted) startQuiz();
+}));
+
+// QUIZ
+let shuffled = [], qIdx = 0, score = 0, total = 0, answered = false, quizStarted = false;
+
+function startQuiz() {
+  quizStarted = true;
+  shuffled = [...QUIZ].sort(() => Math.random() - 0.5);
+  qIdx = 0; score = 0; total = 0;
+  document.getElementById('qDone').style.display = 'none';
+  document.getElementById('sVal').textContent = 0;
+  document.getElementById('sTotal').textContent = 0;
+  showQ();
+}
+
+function showQ() {
+  if(qIdx >= shuffled.length) {
+    document.getElementById('qText').style.display = 'none';
+    document.getElementById('qOpts').style.display = 'none';
+    document.getElementById('qNext').style.display = 'none';
+    document.getElementById('qFeedback').textContent = '';
+    document.getElementById('qNum').textContent = 'Selesai!';
+    document.getElementById('progressFill').style.width = '100%';
+    const pct = Math.round(score/shuffled.length*100);
+    document.getElementById('doneScore').textContent = score + '/' + shuffled.length;
+    document.getElementById('doneMsg').textContent = pct >= 80 ? 'Luar biasa! Kamu menguasai materi ini.' : pct >= 60 ? 'Bagus! Terus belajar ya.' : 'Ayo pelajari lagi materinya!';
+    document.getElementById('doneMsg').style.color = pct >= 80 ? 'var(--success)' : pct >= 60 ? 'var(--warn)' : 'var(--danger)';
+    document.getElementById('qDone').style.display = 'flex';
+    return;
+  }
+  answered = false;
+  const q = shuffled[qIdx];
+  document.getElementById('qText').style.display = '';
+  document.getElementById('qOpts').style.display = '';
+  document.getElementById('qText').textContent = (qIdx+1) + '. ' + q.q;
+  document.getElementById('qNum').textContent = 'Soal ' + (qIdx+1) + '/' + shuffled.length;
+  document.getElementById('progressFill').style.width = (qIdx/shuffled.length*100) + '%';
+  document.getElementById('qFeedback').textContent = '';
+  document.getElementById('qNext').style.display = 'none';
+
+  const wrap = document.getElementById('qOpts');
+  wrap.innerHTML = '';
+  q.opts.forEach((o, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'opt';
+    btn.textContent = o;
+    btn.addEventListener('click', () => {
+      if(answered) return;
+      answered = true; total++;
+      const ok = i === q.ans;
+      if(ok) score++;
+      btn.classList.add(ok ? 'correct' : 'wrong');
+      if(!ok) wrap.children[q.ans].classList.add('correct');
+      const fb = document.getElementById('qFeedback');
+      fb.textContent = ok ? '✓ Benar!' : '✗ Salah. Jawaban: ' + q.opts[q.ans];
+      fb.style.color = ok ? 'var(--success)' : 'var(--danger)';
+      document.getElementById('sVal').textContent = score;
+      document.getElementById('sTotal').textContent = total;
+      document.getElementById('qNext').style.display = 'block';
+      if(q.rel) selectShape(q.rel);
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+document.getElementById('qNext').addEventListener('click', () => { qIdx++; showQ(); });
+document.getElementById('qRestart').addEventListener('click', () => {
+  document.getElementById('qDone').style.display = 'none';
+  document.getElementById('qText').style.display = '';
+  document.getElementById('qOpts').style.display = '';
+  startQuiz();
+});
+
+// INIT
+window.addEventListener('load', () => {
+  initThree();
+  buildSliders();
+  updateInfo();
+});
+</script>
+</body>
+</html>
